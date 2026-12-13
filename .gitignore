@@ -1,0 +1,15 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python cache & bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment & OS files
+.env
+.DS_Store
+
+# Local SQLite database (auto-created & seeded on first run)
+inventory.db

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retail Inventory &amp; Billing Management System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <!-- Top Navigation & Brand Header -->
+    <header class="app-header">
+        <div class="header-inner">
+            <div class="brand">
+                <h1>Retail Inventory &amp; Billing</h1>
+                <p class="subtitle">Store Stock Control, Point-of-Sale Billing &amp; Sales Analytics</p>
+            </div>
+            <nav class="app-nav" aria-label="Main navigation">
+                <a href="#kpi-section">Overview</a>
+                <a href="#inventory-section">Inventory</a>
+                <a href="#billing-section">Billing</a>
+                <a href="#reports-section">Reports</a>
+                <a href="/api/reports/export" class="btn btn-export" download="daily_sales_report.csv">
+                    Export Sales CSV
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Toast / Banner Notification -->
+    <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <main class="container">
+        <!-- 1. Top KPI Summary Bar (4 Cards) -->
+        <section id="kpi-section" aria-label="Key Performance Indicators">
+            <div class="kpi-grid">
+                <article class="kpi-card">
+                    <span class="kpi-label">Total Products</span>
+                    <strong class="kpi-value" id="kpi-total-products">0</strong>
+                    <span class="kpi-hint">Active catalog items</span>
+                </article>
+
+                <article class="kpi-card kpi-alert">
+                    <span class="kpi-label">Low-Stock Alerts</span>
+                    <strong class="kpi-value" id="kpi-low-stock">0</strong>
+                    <span class="kpi-hint">Items with stock &lt; 10</span>
+                </article>
+
+                <article class="kpi-card kpi-revenue">
+                    <span class="kpi-label">Total Revenue</span>
+                    <strong class="kpi-value" id="kpi-total-revenue">&#8377;0.00</strong>
+                    <span class="kpi-hint">Cumulative store sales</span>
+                </article>
+
+                <article class="kpi-card">
+                    <span class="kpi-label">Sales Transactions</span>
+                    <strong class="kpi-value" id="kpi-total-transactions">0</strong>
+                    <span class="kpi-hint">Completed bills</span>
+                </article>
+            </div>
+        </section>
+
+        <!-- 2. Main Workspace: Inventory CRUD + Billing & Low-Stock Alerts -->
+        <div class="workspace-grid">
+            <!-- Left Column: Inventory Management -->
+            <section id="inventory-section" class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Inventory Management</h2>
+                        <p class="card-desc">Add new products, search stock, edit prices/quantities, or remove unused items.</p>
+                    </div>
+                </div>
+
+                <!-- Add Product Form -->
+                <form id="add-product-form" class="add-form" novalidate>
+                    <div class="form-group">
+                        <label for="prod-name">Product Name</label>
+                        <input type="text" id="prod-name" name="name" placeholder="e.g. Wireless Keyboard" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="prod-category">Category</label>
+                        <input type="text" id="prod-category" name="category" list="category-suggestions" placeholder="e.g. Electronics" required>
+                        <datalist id="category-suggestions">
+                            <option value="Electronics">
+                            <option value="Personal Care">
+                            <option value="Stationery">
+                            <option value="Groceries">
+                        </datalist>
+                    </div>
+                    <div class="form-group form-small">
+                        <label for="prod-price">Price (&#8377;)</label>
+                        <input type="number" id="prod-price" name="price" min="0" step="0.01" placeholder="0.00" required>
+                    </div>
+                    <div class="form-group form-small">
+                        <label for="prod-stock">Stock Qty</label>
+                        <input type="number" id="prod-stock" name="stock_qty" min="0" step="1" placeholder="0" required>
+                    </div>
+                    <div class="form-group form-action">
+                        <button type="submit" class="btn btn-primary">+ Add Product</button>
+                    </div>
+                </form>
+
+                <!-- Search & Category Filter -->
+                <div class="filter-bar">
+                    <input type="search" id="search-input" placeholder="Search products by name..." aria-label="Search products by name">
+                    <select id="category-filter" aria-label="Filter by category">
+                        <option value="">All Categories</option>
+                    </select>
+                </div>
+
+                <!-- Inventory Table -->
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Product Name</th>
+                                <th>Category</th>
+                                <th>Price (&#8377;)</th>
+                                <th>Stock</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-tbody">
+                            <tr>
+                                <td colspan="6" class="empty-state">Loading inventory...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Right Column: Billing Panel & Low-Stock Alerts -->
+            <aside class="side-column">
+                <!-- Billing / Checkout Panel -->
+                <section id="billing-section" class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Billing &amp; Checkout</h2>
+                            <p class="card-desc">Select an in-stock item and generate a customer bill.</p>
+                        </div>
+                    </div>
+
+                    <form id="billing-form" class="billing-form" novalidate>
+                        <div class="form-group">
+                            <label for="bill-product">Select Product</label>
+                            <select id="bill-product" required>
+                                <option value="">-- Choose an in-stock product --</option>
+                            </select>
+                        </div>
+
+                        <div class="billing-row">
+                            <div class="form-group">
+                                <label for="bill-qty">Quantity</label>
+                                <input type="number" id="bill-qty" min="1" step="1" value="1" required>
+                            </div>
+                            <div class="live-total-box">
+                                <span class="live-total-label">Estimated Total</span>
+                                <strong id="bill-live-total">&#8377;0.00</strong>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full">Generate Bill</button>
+                    </form>
+
+                    <!-- On-Screen Bill Receipt Summary -->
+                    <div id="receipt-card" class="receipt-card hidden" aria-live="polite">
+                        <div class="receipt-header">
+                            <h3>Bill Receipt</h3>
+                            <span id="receipt-id" class="badge badge-success">Bill #0</span>
+                        </div>
+                        <dl class="receipt-details">
+                            <div>
+                                <dt>Product</dt>
+                                <dd id="receipt-product">-</dd>
+                            </div>
+                            <div>
+                                <dt>Quantity</dt>
+                                <dd id="receipt-qty">-</dd>
+                            </div>
+                            <div>
+                                <dt>Unit Price</dt>
+                                <dd id="receipt-unit-price">-</dd>
+                            </div>
+                            <div>
+                                <dt>Date</dt>
+                                <dd id="receipt-date">-</dd>
+                            </div>
+                            <div class="receipt-total-row">
+                                <dt>Total Paid</dt>
+                                <dd id="receipt-total">&#8377;0.00</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </section>
+
+                <!-- Low-Stock Alert Section -->
+                <section id="alerts-section" class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Low-Stock Alerts</h2>
+                            <p class="card-desc">Products with fewer than 10 units remaining.</p>
+                        </div>
+                    </div>
+                    <ul id="low-stock-list" class="alert-list">
+                        <li class="empty-state">Checking stock levels...</li>
+                    </ul>
+                </section>
+            </aside>
+        </div>
+
+        <!-- 3. Sales History & Product-Wise Revenue Breakdown -->
+        <section id="reports-section" class="reports-grid">
+            <!-- Sales History (INNER JOIN) -->
+            <article class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Sales History</h2>
+                        <p class="card-desc">Recent transactions joined with product catalog details.</p>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Bill ID</th>
+                                <th>Product</th>
+                                <th>Category</th>
+                                <th>Qty</th>
+                                <th>Total (&#8377;)</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sales-tbody">
+                            <tr>
+                                <td colspan="6" class="empty-state">Loading sales history...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+
+            <!-- Product-Wise Revenue (GROUP BY) -->
+            <article class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Product-Wise Revenue</h2>
+                        <p class="card-desc">Aggregated units sold and total revenue per product.</p>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Category</th>
+                                <th>Units Sold</th>
+                                <th>Revenue (&#8377;)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="revenue-tbody">
+                            <tr>
+                                <td colspan="4" class="empty-state">Loading revenue breakdown...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </article>
+        </section>
+    </main>
+
+    <footer class="app-footer">
+        <p>Retail Inventory &amp; Billing Management System &middot; Built with Python, Flask, SQLite &amp; Vanilla JS</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
