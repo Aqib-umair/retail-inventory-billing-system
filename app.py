@@ -7,15 +7,19 @@ and returns clean JSON responses.
 """
 
 import os
+import tempfile
 from flask import Flask, Response, jsonify, render_template, request
 from inventory_manager import InventoryManager
 
 # Initialize Flask app
 app = Flask(__name__)
 
-# Store SQLite database file in the same folder as app.py
+# Store SQLite database file in app directory locally, or /tmp on read-only serverless hosts (e.g. Vercel)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "inventory.db")
+if os.environ.get("VERCEL") or not os.access(BASE_DIR, os.W_OK):
+    DB_PATH = os.path.join(tempfile.gettempdir(), "inventory.db")
+else:
+    DB_PATH = os.path.join(BASE_DIR, "inventory.db")
 
 # Create a single InventoryManager instance and initialize tables + sample data
 manager = InventoryManager(DB_PATH)
